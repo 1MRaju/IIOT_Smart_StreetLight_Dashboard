@@ -1,0 +1,1356 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Dual-Pole Smart Streetlight Dashboard</title>
+
+    <link
+      rel="stylesheet"
+      href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      crossorigin=""
+    />
+    <style>
+      :root {
+        --bg: #000000;
+        --panel: rgba(13, 20, 36, 0.94);
+        --panel-2: rgba(8, 13, 24, 0.97);
+        /* --text: #f8fafc; */
+        --text: #d4af37;
+        --muted: #94a3b8;
+
+        /* --gold: #fdd017;
+        --gold-soft: rgba(253, 208, 23, 0.85);
+        --gold-glow:
+          inset 0 0 0 1px rgba(253, 208, 23, 0.9),
+          inset 0 0 8px rgba(253, 208, 23, 0.18); */
+
+        --gold: #d4af37;
+        --gold-soft: #d4af37;
+        --gold-glow: 0 0 9px rgba(253, 208, 23, 0.32);
+
+        --inner-border: rgba(226, 232, 240, 0.34);
+        --inner-border-bright: rgba(248, 250, 252, 0.58);
+        --ok: #22c55e;
+        --fault: #ef4444;
+        --accent: #38bdf8;
+        --shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        font-family:
+          "Inter",
+          system-ui,
+          -apple-system,
+          Segoe UI,
+          Roboto,
+          sans-serif;
+        background:
+          radial-gradient(
+            circle at 12% 0%,
+            rgba(253, 208, 23, 0.09),
+            transparent 36%
+          ),
+          radial-gradient(
+            circle at 88% 8%,
+            rgba(56, 189, 248, 0.1),
+            transparent 36%
+          ),
+          var(--bg);
+        color: var(--text);
+        overflow: hidden;
+      }
+
+      .app-shell {
+        height: 100dvh;
+        display: grid;
+        grid-template-rows: auto auto auto minmax(0, 1fr);
+        gap: 8px;
+        padding: 10px 14px;
+        max-width: 1720px;
+        margin: 0 auto;
+      }
+
+      .card,
+      header,
+      .banner {
+        /* border: 0.0625rem solid var(--gold) !important; */
+        outline: none;
+        box-shadow: var(--shadow), var(--gold-glow);
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 8px 14px;
+        border-radius: 12px;
+        border: 1px solid var(--gold-soft);
+        background: linear-gradient(
+          135deg,
+          rgba(15, 23, 42, 0.96),
+          rgba(7, 12, 22, 0.98)
+        );
+        box-shadow: var(--shadow), var(--gold-glow);
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: 1rem;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .live-dot {
+        width: 9px;
+        height: 9px;
+        border-radius: 50%;
+        background: var(--fault);
+        box-shadow: 0 0 10px var(--fault);
+      }
+      .live-dot.ok {
+        background: var(--ok);
+        box-shadow: 0 0 10px var(--ok);
+      }
+      .live-dot.fault {
+        background: var(--fault);
+        box-shadow: 0 0 10px var(--fault);
+      }
+
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .pill {
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--inner-border-bright);
+        background: var(--panel-2);
+        color: var(--text);
+        font-weight: 700;
+        font-size: 0.72rem;
+        white-space: nowrap;
+      }
+
+      .pill.ok {
+        border-color: rgba(34, 197, 94, 0.75);
+        color: #86efac;
+        background: rgba(34, 197, 94, 0.12);
+      }
+      .pill.fault,
+      .pill.warn {
+        border-color: rgba(239, 68, 68, 0.85);
+        color: #fca5a5;
+        background: rgba(239, 68, 68, 0.15);
+      }
+
+      .banner {
+        background: var(--panel);
+        border: 0.5px solid var(--gold-soft);
+        border-left: 3px solid var(--gold);
+        border-radius: 12px;
+        padding: 7px 14px;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        box-shadow: var(--shadow), var(--gold-glow);
+      }
+
+      .banner.ok {
+        border-left-color: var(--ok);
+      }
+      .banner.warn,
+      .banner.fault {
+        border-left-color: var(--fault);
+      }
+
+      .banner-copy strong {
+        font-size: 0.86rem;
+        display: block;
+      }
+
+      .grid-3 {
+        display: grid;
+        grid-template-columns: 0.84fr 1.28fr 1.28fr;
+        gap: 8px;
+      }
+
+      .grid-main {
+        min-height: 0;
+        height: 100%;
+        display: grid;
+        grid-template-columns: 1.64fr 0.9fr;
+        gap: 8px;
+      }
+
+      .card {
+        background: var(--panel);
+        border: 0.2px solid var(--gold-soft) !important;
+        border-radius: 12px;
+        padding: 9px 12px;
+        box-shadow: var(--shadow), var(--gold-glow);
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        transition:
+          border-color 0.2s ease,
+          box-shadow 0.2s ease;
+      }
+
+      .zoomable-card {
+        cursor: zoom-in;
+      }
+      .zoomable-card:hover {
+        border-color: var(--gold);
+        box-shadow:
+          0 12px 30px rgba(0, 0, 0, 0.55),
+          0 0 16px rgba(253, 208, 23, 0.32);
+      }
+
+      .card h2 {
+        margin: 0 0 6px;
+        font-size: 0.85rem;
+        font-weight: 700;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .title-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .zoom-hint {
+        font-size: 0.64rem;
+        color: var(--gold);
+        border: 1px solid rgba(253, 208, 23, 0.45);
+        background: rgba(253, 208, 23, 0.08);
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+
+      .kv {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+
+      .kv > div {
+        background: var(--panel-2);
+        border: 1px solid var(--inner-border);
+        border-radius: 8px;
+        padding: 6px 9px;
+      }
+
+      .kv .label {
+        font-size: 0.62rem;
+        color: var(--muted);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+
+      .kv .val {
+        font-size: 0.96rem;
+        font-weight: 800;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .advice {
+        margin-top: 6px;
+        padding: 5px 9px;
+        border-radius: 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--inner-border);
+        font-size: 0.72rem;
+        line-height: 1.3;
+        color: #e2e8f0;
+      }
+
+      .relay-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+        margin-top: 7px;
+        padding-top: 7px;
+        border-top: 1px solid var(--inner-border);
+      }
+
+      .btn-group {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 5px;
+      }
+
+      .btn-ctrl {
+        padding: 4px 10px;
+        border-radius: 7px;
+        border: 1px solid var(--inner-border);
+        background: var(--panel-2);
+        color: var(--text);
+        font-size: 0.71rem;
+        font-weight: 700;
+        cursor: pointer;
+        transition:
+          border-color 0.15s ease,
+          transform 0.1s ease;
+      }
+      .btn-ctrl:hover {
+        border-color: var(--inner-border-bright);
+      }
+      .btn-ctrl:active {
+        transform: scale(0.98);
+      }
+
+      .btn-ctrl.active-on {
+        background: var(--ok);
+        color: #052e16;
+        border-color: #86efac;
+      }
+      .btn-ctrl.active-off {
+        background: var(--fault);
+        color: #fff;
+        border-color: #fca5a5;
+      }
+      .btn-ctrl.active-auto {
+        background: var(--accent);
+        color: #062033;
+        border-color: #bae6fd;
+      }
+      .btn-ctrl.btn-reset {
+        background: rgba(239, 68, 68, 0.2);
+        color: #fca5a5;
+        border-color: rgba(239, 68, 68, 0.85);
+      }
+      .btn-ctrl.btn-reset:hover {
+        background: var(--fault);
+        color: #fff;
+      }
+
+      .controls {
+        display: flex;
+        gap: 7px;
+        margin-bottom: 6px;
+        flex-shrink: 0;
+      }
+
+      input,
+      button.primary {
+        border-radius: 8px;
+        padding: 5px 10px;
+        font-size: 0.78rem;
+      }
+
+      input {
+        background: var(--panel-2);
+        color: var(--text);
+        border: 1px solid var(--inner-border);
+        flex: 1;
+        min-width: 0;
+      }
+      input:focus {
+        outline: none;
+        border-color: var(--inner-border-bright);
+      }
+
+      button.primary {
+        background: linear-gradient(135deg, var(--gold), #eab308);
+        color: #161003;
+        font-weight: 800;
+        cursor: pointer;
+        border: 1px solid #fef08a;
+        white-space: nowrap;
+      }
+
+      .map-wrap {
+        position: relative;
+        flex: 1;
+        min-height: 0;
+        width: 100%;
+      }
+
+      #map {
+        position: absolute;
+        inset: 0;
+        border-radius: 10px;
+        border: 1px solid var(--gold-soft);
+        background: #0a111e;
+        box-shadow: var(--gold-glow);
+      }
+
+      #mapWrap.night-map.street-fallback .leaflet-tile-pane {
+        filter: invert(0.94) hue-rotate(180deg) brightness(0.68) contrast(1.18)
+          saturate(0.75);
+      }
+      #mapWrap.night-map:not(.street-fallback) .leaflet-tile-pane {
+        filter: brightness(0.36) contrast(1.22) saturate(0.55)
+          hue-rotate(195deg);
+      }
+      #mapWrap.night-map::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 10px;
+        pointer-events: none;
+        z-index: 450;
+        background: radial-gradient(
+          circle at 50% 50%,
+          rgba(15, 23, 42, 0.14) 0%,
+          rgba(3, 7, 18, 0.58) 100%
+        );
+        box-shadow: inset 0 0 28px rgba(253, 208, 23, 0.14);
+      }
+
+      .pole-label-icon {
+        background: transparent !important;
+        border: none !important;
+      }
+
+      .pole-pin-label {
+        display: inline-block;
+        background: rgba(255, 255, 255, 0.96);
+        color: #090f1d !important;
+        border: 1px solid #0f172a;
+        border-radius: 999px;
+        padding: 2px 9px;
+        font-size: 0.72rem;
+        font-weight: 800;
+        white-space: nowrap;
+        box-shadow: 0 4px 10px rgba(0, 0, 0, 0.35);
+        pointer-events: none;
+      }
+
+      .pole-pin-label.p1 {
+        transform: translate(-115%, -135%);
+      }
+      .pole-pin-label.p2 {
+        transform: translate(15%, -135%);
+      }
+
+      #mapWrap.night-map .pole-pin-label {
+        background: #090f1d !important;
+        color: #ffffff !important;
+        border-color: var(--gold) !important;
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.75);
+      }
+
+      #mapWrap.night-map .pole-pin-label.p2 {
+        border-color: var(--ok) !important;
+      }
+
+      .log {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-right: 3px;
+      }
+
+      .log-item {
+        padding: 7px 10px;
+        border-radius: 8px;
+        background: var(--panel-2);
+        border: 1px solid var(--inner-border);
+        border-left: 3px solid var(--gold);
+        font-size: 0.74rem;
+        line-height: 1.3;
+      }
+
+      .log-item.fault,
+      .log-item.warn {
+        border-left-color: var(--fault);
+      }
+      .log-item.ok {
+        border-left-color: var(--ok);
+      }
+
+      .muted {
+        color: var(--muted);
+        font-size: 0.72rem;
+      }
+
+      /* Double-click Spotlight Overlay */
+      .spotlight-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 2000;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(3, 7, 15, 0.82);
+        backdrop-filter: blur(7px);
+      }
+      .spotlight-backdrop.open {
+        display: flex;
+      }
+
+      .spotlight-dialog {
+        width: min(1180px, 95vw);
+        max-height: 90dvh;
+        display: flex;
+        flex-direction: column;
+        background: var(--panel);
+        border: 1.5px solid var(--gold);
+        border-radius: 16px;
+        padding: 14px 16px;
+        box-shadow:
+          0 24px 70px rgba(0, 0, 0, 0.75),
+          0 0 28px rgba(253, 208, 23, 0.28);
+        animation: popIn 0.18s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      @keyframes popIn {
+        from {
+          opacity: 0;
+          transform: scale(0.94);
+        }
+        to {
+          opacity: 1;
+          transform: scale(1);
+        }
+      }
+
+      .spotlight-bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 10px;
+        padding-bottom: 8px;
+        border-bottom: 1px solid var(--inner-border);
+      }
+
+      .spotlight-bar strong {
+        font-size: 1rem;
+        color: var(--gold);
+      }
+
+      .spotlight-close {
+        padding: 5px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--inner-border-bright);
+        background: var(--panel-2);
+        color: var(--text);
+        font-weight: 700;
+        font-size: 0.78rem;
+        cursor: pointer;
+      }
+      .spotlight-close:hover {
+        border-color: var(--gold);
+        color: var(--gold);
+      }
+
+      .spotlight-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .spotlight-dialog .card {
+        flex: 1;
+        min-height: 0;
+        border: none;
+        box-shadow: none;
+        padding: 2px;
+        background: transparent;
+      }
+      .spotlight-dialog .card h2 {
+        font-size: 1.05rem;
+        margin-bottom: 10px;
+      }
+      .spotlight-dialog .kv .val {
+        font-size: 1.55rem;
+        padding: 4px 0;
+      }
+      .spotlight-dialog .advice {
+        font-size: 0.92rem;
+        padding: 10px 12px;
+        margin-top: 10px;
+      }
+      .spotlight-dialog .relay-row {
+        margin-top: 12px;
+        padding-top: 12px;
+      }
+      .spotlight-dialog .btn-ctrl {
+        padding: 7px 14px;
+        font-size: 0.84rem;
+      }
+      .spotlight-dialog .map-wrap {
+        min-height: 62dvh;
+      }
+      .spotlight-dialog .log {
+        max-height: 64dvh;
+      }
+      .spotlight-dialog .log-item {
+        font-size: 0.88rem;
+        padding: 9px 12px;
+      }
+      .spotlight-dialog .zoom-hint {
+        display: none;
+      }
+
+      @media (max-width: 1100px) {
+        html,
+        body {
+          overflow: auto;
+        }
+        .app-shell {
+          height: auto;
+          min-height: 100dvh;
+          grid-template-rows: auto;
+        }
+        .grid-3,
+        .grid-main {
+          grid-template-columns: 1fr;
+        }
+        .map-wrap {
+          height: 360px;
+          flex: none;
+        }
+        .log {
+          max-height: 240px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app-shell">
+      <header>
+        <div>
+          <h1>
+            <span class="live-dot" id="liveDot"></span>
+            Dual-Pole Smart Streetlight Monitor
+          </h1>
+          <div class="muted" id="deviceInfo">Waiting for telemetry...</div>
+        </div>
+        <div class="meta">
+          <span class="pill warn" id="mqttStatus">MQTT: Disconnected</span>
+          <span class="pill warn" id="lastSeen">Last packet: --</span>
+        </div>
+      </header>
+
+      <section class="banner" id="corridorBanner">
+        <div class="banner-copy">
+          <strong id="corridorTitle">Corridor Status: Awaiting Baseline</strong>
+          <div class="muted" id="corridorNote">
+            HW-072 LDR + Pole1 (30A) &amp; Pole2 (20A) ACS712 + MQTT relay
+            control
+          </div>
+        </div>
+        <div class="btn-group">
+          <button
+            class="btn-ctrl active-auto"
+            type="button"
+            onclick="sendAllCmd('AUTO')"
+          >
+            All AUTO
+          </button>
+          <button class="btn-ctrl" type="button" onclick="sendAllCmd('ON')">
+            All ON
+          </button>
+          <button class="btn-ctrl" type="button" onclick="sendAllCmd('OFF')">
+            All OFF
+          </button>
+          <button
+            class="btn-ctrl btn-reset"
+            type="button"
+            onclick="sendResetOverload()"
+          >
+            Reset Overload
+          </button>
+          <span class="pill warn" id="corridorBadge">STANDBY</span>
+        </div>
+      </section>
+
+      <section class="grid-3">
+        <div
+          class="card zoomable-card"
+          id="ldrCard"
+          title="Double-click to pop up System &amp; LDR"
+        >
+          <h2>
+            <span>System &amp; LDR</span>
+            <span class="title-right">
+              <span class="zoom-hint">2x click</span>
+              <span class="pill" id="modeBadge">--</span>
+            </span>
+          </h2>
+          <div class="kv">
+            <div>
+              <div class="label">LDR Raw (D32)</div>
+              <div class="val" id="ldrRaw">--</div>
+            </div>
+            <div>
+              <div class="label">Divider Ratio</div>
+              <div class="val" id="divRatio">0.6667</div>
+            </div>
+          </div>
+          <div class="advice" id="ldrAdvice">
+            Covered = NIGHT, Uncovered = DAY.
+          </div>
+        </div>
+
+        <div
+          class="card zoomable-card"
+          id="pole1Card"
+          title="Double-click to pop up Pole 1"
+        >
+          <h2>
+            <span>Pole1 (ACS712 30A · D35)</span>
+            <span class="title-right">
+              <span class="zoom-hint">2x click</span>
+              <span class="pill warn" id="p1Status">--</span>
+            </span>
+          </h2>
+          <div class="kv">
+            <div>
+              <div class="label">Current</div>
+              <div class="val" id="p1Current">--</div>
+            </div>
+            <div>
+              <div class="label">Voltage (V1)</div>
+              <div class="val" id="p1Volt">--</div>
+            </div>
+          </div>
+          <div class="relay-row">
+            <span class="pill" id="p1RelayPill">Relay: --</span>
+            <div class="btn-group">
+              <button
+                id="p1BtnAUTO"
+                class="btn-ctrl"
+                type="button"
+                onclick="sendPoleCmd(1, 'AUTO')"
+              >
+                AUTO
+              </button>
+              <button
+                id="p1BtnON"
+                class="btn-ctrl"
+                type="button"
+                onclick="sendPoleCmd(1, 'ON')"
+              >
+                ON
+              </button>
+              <button
+                id="p1BtnOFF"
+                class="btn-ctrl"
+                type="button"
+                onclick="sendPoleCmd(1, 'OFF')"
+              >
+                OFF
+              </button>
+            </div>
+          </div>
+          <div class="advice" id="p1Advice">Waiting for Pole1 status...</div>
+        </div>
+
+        <div
+          class="card zoomable-card"
+          id="pole2Card"
+          title="Double-click to pop up Pole 2"
+        >
+          <h2>
+            <span>Pole2 (ACS712 20A · D34)</span>
+            <span class="title-right">
+              <span class="zoom-hint">2x click</span>
+              <span class="pill warn" id="p2Status">--</span>
+            </span>
+          </h2>
+          <div class="kv">
+            <div>
+              <div class="label">Current</div>
+              <div class="val" id="p2Current">--</div>
+            </div>
+            <div>
+              <div class="label">Voltage (V2)</div>
+              <div class="val" id="p2Volt">--</div>
+            </div>
+          </div>
+          <div class="relay-row">
+            <span class="pill" id="p2RelayPill">Relay: --</span>
+            <div class="btn-group">
+              <button
+                id="p2BtnAUTO"
+                class="btn-ctrl"
+                type="button"
+                onclick="sendPoleCmd(2, 'AUTO')"
+              >
+                AUTO
+              </button>
+              <button
+                id="p2BtnON"
+                class="btn-ctrl"
+                type="button"
+                onclick="sendPoleCmd(2, 'ON')"
+              >
+                ON
+              </button>
+              <button
+                id="p2BtnOFF"
+                class="btn-ctrl"
+                type="button"
+                onclick="sendPoleCmd(2, 'OFF')"
+              >
+                OFF
+              </button>
+            </div>
+          </div>
+          <div class="advice" id="p2Advice">Waiting for Pole2 status...</div>
+        </div>
+      </section>
+
+      <section class="grid-main">
+        <div
+          class="card zoomable-card"
+          id="mapCard"
+          title="Double-click header/card to pop up Map"
+        >
+          <h2>
+            <span>Geotagged Map — Pole1 &amp; Pole2</span>
+            <span class="zoom-hint">2x click to expand</span>
+          </h2>
+          <div class="controls">
+            <input
+              id="topicInput"
+              value="kattangal/streetlight/dualpole/telemetry"
+            />
+            <button id="reconnectBtn" class="primary" type="button">
+              Reconnect
+            </button>
+          </div>
+          <div class="map-wrap" id="mapWrap">
+            <div id="map"></div>
+          </div>
+        </div>
+
+        <div
+          class="card zoomable-card"
+          id="logCard"
+          title="Double-click to pop up Live Event &amp; Fault Log"
+        >
+          <h2>
+            <span>Live Event &amp; Fault Log</span>
+            <span class="zoom-hint">2x click</span>
+          </h2>
+          <div class="log" id="eventLog">
+            <div class="log-item muted">
+              Connecting to HiveMQ WebSocket broker...
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <div
+      class="spotlight-backdrop"
+      id="spotlightBackdrop"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div class="spotlight-dialog" id="spotlightDialog">
+        <div class="spotlight-bar">
+          <strong id="spotlightTitle">Focused View</strong>
+          <button class="spotlight-close" id="spotlightClose" type="button">
+            Close (Esc)
+          </button>
+        </div>
+        <div class="spotlight-body" id="spotlightBody"></div>
+      </div>
+    </div>
+
+    <script
+      src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+      crossorigin=""
+    ></script>
+    <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+    <script>
+      const BROKER_WSS = "wss://broker.hivemq.com:8884/mqtt";
+      const ALERT_TOPIC = "kattangal/streetlight/dualpole/alert";
+      const CMD_TOPIC = "kattangal/streetlight/dualpole/cmd";
+      const STALE_AFTER_MS = 20000;
+
+      const DEFAULT_P1 = [11.3189, 75.9486];
+      const DEFAULT_P2 = [11.3194, 75.9491];
+
+      const map = L.map("map", { minZoom: 12, maxZoom: 21 }).setView(
+        [11.31915, 75.94885],
+        17,
+      );
+
+      const esriSatLayer = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxNativeZoom: 18,
+          maxZoom: 21,
+          attribution: "Tiles &copy; Esri",
+        },
+      );
+
+      const esriLabelsLayer = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxNativeZoom: 18,
+          maxZoom: 21,
+          opacity: 0.85,
+        },
+      );
+
+      const esriStreetLayer = L.tileLayer(
+        "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        {
+          maxNativeZoom: 17,
+          maxZoom: 21,
+          attribution: "Tiles &copy; Esri",
+        },
+      );
+
+      let tileFailCount = 0;
+      let fallbackApplied = false;
+
+      function handleTileIssue() {
+        tileFailCount++;
+        if (!fallbackApplied && tileFailCount >= 4) {
+          fallbackApplied = true;
+          map.removeLayer(esriSatLayer);
+          map.removeLayer(esriLabelsLayer);
+          esriStreetLayer.addTo(map);
+          document.getElementById("mapWrap").classList.add("street-fallback");
+          addLog(
+            "Satellite tiles unavailable; switched to Esri Street fallback.",
+            "warn",
+          );
+        }
+      }
+
+      esriSatLayer.on("tileerror", handleTileIssue);
+      esriSatLayer.on("tileload", (e) => {
+        if (
+          e.tile &&
+          (e.tile.naturalWidth === 0 || e.tile.naturalHeight === 0)
+        ) {
+          handleTileIssue();
+        }
+      });
+
+      esriSatLayer.addTo(map);
+      esriLabelsLayer.addTo(map);
+
+      function setMapDayNightMode(mode) {
+        const wrap = document.getElementById("mapWrap");
+        if (!wrap) return;
+        const isNight =
+          String(mode || "")
+            .trim()
+            .toUpperCase() === "NIGHT";
+        wrap.classList.toggle("night-map", isNight);
+      }
+
+      function makeMarker(coords, label, cssClass) {
+        const marker = L.circleMarker(coords, {
+          radius: 10,
+          color: "#ffffff",
+          weight: 2,
+          fillColor: "#ef4444",
+          fillOpacity: 0.95,
+        })
+          .addTo(map)
+          .bindPopup(label);
+
+        const tag = L.marker(coords, {
+          interactive: false,
+          icon: L.divIcon({
+            className: "pole-label-icon",
+            html: `<div class="pole-pin-label ${cssClass}">${label}</div>`,
+            iconSize: [0, 0],
+          }),
+        }).addTo(map);
+
+        return { marker, tag };
+      }
+
+      const pole1Map = makeMarker(DEFAULT_P1, "Pole1", "p1");
+      const pole2Map = makeMarker(DEFAULT_P2, "Pole2", "p2");
+
+      // Double-click Spotlight logic (moves live DOM node so updates stay active)
+      const backdrop = document.getElementById("spotlightBackdrop");
+      const spotlightBody = document.getElementById("spotlightBody");
+      const spotlightTitle = document.getElementById("spotlightTitle");
+      let activeSpotlight = null; // { card, homeParent, nextSibling, isMap }
+
+      function openSpotlight(cardId, titleText, isMap = false) {
+        const card = document.getElementById(cardId);
+        if (!card || activeSpotlight) return;
+
+        activeSpotlight = {
+          card,
+          homeParent: card.parentNode,
+          nextSibling: card.nextSibling,
+          isMap,
+        };
+        spotlightTitle.textContent = titleText;
+        spotlightBody.appendChild(card);
+        backdrop.classList.add("open");
+
+        if (isMap) {
+          setTimeout(() => {
+            map.invalidateSize();
+            map.setView([11.31915, 75.94885], map.getZoom());
+          }, 80);
+        }
+      }
+
+      function closeSpotlight() {
+        if (!activeSpotlight) return;
+        const { card, homeParent, nextSibling, isMap } = activeSpotlight;
+        if (nextSibling) {
+          homeParent.insertBefore(card, nextSibling);
+        } else {
+          homeParent.appendChild(card);
+        }
+        backdrop.classList.remove("open");
+        activeSpotlight = null;
+
+        if (isMap) {
+          setTimeout(() => map.invalidateSize(), 80);
+        }
+      }
+
+      document.getElementById("ldrCard").addEventListener("dblclick", (e) => {
+        if (e.target.closest("button")) return;
+        openSpotlight("ldrCard", "System & LDR — Focus View", false);
+      });
+
+      document.getElementById("pole1Card").addEventListener("dblclick", (e) => {
+        if (e.target.closest("button")) return;
+        openSpotlight(
+          "pole1Card",
+          "Pole 1 (ACS712 30A · D35) — Focus View",
+          false,
+        );
+      });
+
+      document.getElementById("pole2Card").addEventListener("dblclick", (e) => {
+        if (e.target.closest("button")) return;
+        openSpotlight(
+          "pole2Card",
+          "Pole 2 (ACS712 20A · D34) — Focus View",
+          false,
+        );
+      });
+
+      // Double-click map header/controls (not Leaflet canvas) so map double-click zoom still works
+      document.getElementById("mapCard").addEventListener("dblclick", (e) => {
+        if (e.target.closest("#mapWrap, button, input")) return;
+        openSpotlight("mapCard", "Geotagged Corridor Map — Focus View", true);
+      });
+
+      document.getElementById("logCard").addEventListener("dblclick", (e) => {
+        if (e.target.closest("button")) return;
+        openSpotlight("logCard", "Live Event & Fault Log — Focus View", false);
+      });
+
+      document
+        .getElementById("spotlightClose")
+        .addEventListener("click", closeSpotlight);
+      backdrop.addEventListener("click", (e) => {
+        if (e.target === backdrop) closeSpotlight();
+      });
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") closeSpotlight();
+      });
+
+      let client = null;
+      let activeTopic = document.getElementById("topicInput").value.trim();
+      let lastPacketMs = 0;
+      let lastPacketLabel = "--";
+      let prevCorridorState = "";
+
+      function severityToClass(severity, status) {
+        if (severity === "OK" || (status && status.startsWith("HEALTHY_")))
+          return "ok";
+        if (severity === "MEDIUM" || status === "DAYLIGHT_WASTE_FAULT")
+          return "warn";
+        return "fault";
+      }
+
+      function addLog(text, kind = "") {
+        const log = document.getElementById("eventLog");
+        const item = document.createElement("div");
+        item.className = `log-item ${kind}`;
+        const time = new Date().toLocaleTimeString();
+        item.innerHTML = `<div class="muted">${time}</div><div>${text}</div>`;
+        log.prepend(item);
+        while (log.children.length > 50) log.removeChild(log.lastChild);
+      }
+
+      function publishCmd(payloadObj, summary) {
+        if (!client || !client.connected) {
+          addLog("Cannot send command: MQTT not connected.", "warn");
+          return;
+        }
+        const msg = JSON.stringify(payloadObj);
+        client.publish(CMD_TOPIC, msg, { qos: 0, retain: false }, (err) => {
+          if (err) {
+            addLog(`Command failed: ${err.message}`, "fault");
+          } else {
+            addLog(
+              `CMD sent → <strong>${summary}</strong> (<code>${msg}</code>)`,
+              "ok",
+            );
+          }
+        });
+      }
+
+      function sendPoleCmd(pole, mode) {
+        publishCmd({ pole, mode }, `Pole${pole} → ${mode}`);
+      }
+      function sendAllCmd(mode) {
+        publishCmd({ all: mode }, `All Poles → ${mode}`);
+      }
+      function sendResetOverload() {
+        publishCmd({ reset_overload: true }, "Reset Overload Latch");
+      }
+
+      function highlightModeButtons(prefix, mode) {
+        ["AUTO", "ON", "OFF"].forEach((m) => {
+          const btn = document.getElementById(`${prefix}Btn${m}`);
+          if (!btn) return;
+          btn.classList.remove("active-auto", "active-on", "active-off");
+          if (m === mode) {
+            btn.classList.add(
+              m === "ON"
+                ? "active-on"
+                : m === "OFF"
+                  ? "active-off"
+                  : "active-auto",
+            );
+          }
+        });
+      }
+
+      function updatePoleUI(prefix, mapObj, pole, detailName) {
+        if (!pole) return;
+        const st = pole.status || "UNKNOWN";
+        const sev = pole.severity || "WARN";
+        const cls = severityToClass(sev, st);
+
+        const badge = document.getElementById(`${prefix}Status`);
+        badge.textContent = st;
+        badge.className = `pill ${cls}`;
+
+        const ma = pole.current_ma ?? (pole.current_a ?? 0) * 1000;
+        document.getElementById(`${prefix}Current`).textContent =
+          `${Number(ma).toFixed(1)} mA`;
+        document.getElementById(`${prefix}Volt`).textContent =
+          pole.voltage_v !== undefined
+            ? `${Number(pole.voltage_v).toFixed(3)} V`
+            : "--";
+
+        const relayMode = pole.relay_mode || "AUTO";
+        const relayOn = Boolean(pole.relay_on);
+        const ovlLat = Boolean(pole.overload_lat);
+        const relayPill = document.getElementById(`${prefix}RelayPill`);
+        if (ovlLat) {
+          relayPill.textContent = "Relay: TRIPPED";
+          relayPill.className = "pill fault";
+        } else {
+          relayPill.textContent = `Relay: ${relayOn ? "ON" : "OFF"} (${relayMode})`;
+          relayPill.className = `pill ${relayOn ? "ok" : "warn"}`;
+        }
+        highlightModeButtons(prefix, relayMode);
+
+        const msg = pole.message || "Status update received.";
+        const act = pole.action || "";
+        document.getElementById(`${prefix}Advice`).innerHTML =
+          `<strong>${msg}</strong>${act ? `<br/><span class="muted">Action: ${act}</span>` : ""}`;
+
+        if (typeof pole.lat === "number" && typeof pole.lon === "number") {
+          mapObj.marker.setLatLng([pole.lat, pole.lon]);
+          mapObj.tag.setLatLng([pole.lat, pole.lon]);
+        }
+        const color = cls === "ok" ? "#22c55e" : "#ef4444";
+        mapObj.marker.setStyle({ fillColor: color });
+        mapObj.marker.setPopupContent(
+          `<strong>${detailName}</strong><br/>Status: ${st} (${sev})<br/>Relay: ${relayOn ? "ON" : "OFF"} (${relayMode})<br/>${msg}<br/>Current: ${Number(ma).toFixed(1)} mA`,
+        );
+      }
+
+      function updateCorridorUI(state, note, mode) {
+        const banner = document.getElementById("corridorBanner");
+        const title = document.getElementById("corridorTitle");
+        const noteEl = document.getElementById("corridorNote");
+        const badge = document.getElementById("corridorBadge");
+
+        let cls = "ok";
+        if (state.includes("EMERGENCY") || state.includes("PARTIAL_DARK"))
+          cls = "fault";
+        else if (state.includes("WASTE")) cls = "warn";
+
+        banner.className = `banner ${cls}`;
+        badge.className = `pill ${cls}`;
+        badge.textContent = state || "ACTIVE";
+        title.textContent = `Corridor Status (${mode || "--"}): ${state || "Active"}`;
+        noteEl.textContent = note || "";
+
+        if (state && state !== prevCorridorState) {
+          prevCorridorState = state;
+          addLog(
+            `Corridor transition → <strong>${state}</strong>: ${note}`,
+            cls,
+          );
+        }
+      }
+
+      function refreshLastSeenBadge() {
+        const el = document.getElementById("lastSeen");
+        const dot = document.getElementById("liveDot");
+        if (!lastPacketMs) {
+          el.textContent = "Last packet: --";
+          el.className = "pill warn";
+          dot.className = "live-dot";
+          return;
+        }
+        const ageSec = Math.floor((Date.now() - lastPacketMs) / 1000);
+        if (Date.now() - lastPacketMs > STALE_AFTER_MS) {
+          el.textContent = `Last packet: ${lastPacketLabel} (stale ${ageSec}s)`;
+          el.className = "pill fault";
+          dot.className = "live-dot fault";
+        } else {
+          el.textContent = `Last packet: ${lastPacketLabel}`;
+          el.className = "pill ok";
+          dot.className = "live-dot ok";
+        }
+      }
+
+      setInterval(refreshLastSeenBadge, 2000);
+
+      function connectMqtt() {
+        if (client) {
+          try {
+            client.end(true);
+          } catch (_) {}
+        }
+        activeTopic =
+          document.getElementById("topicInput").value.trim() ||
+          "kattangal/streetlight/dualpole/telemetry";
+        const pill = document.getElementById("mqttStatus");
+        pill.textContent = "MQTT: Connecting...";
+        pill.className = "pill warn";
+
+        client = mqtt.connect(BROKER_WSS, {
+          clientId: "dash-kattangal-" + Math.random().toString(16).slice(2, 8),
+          clean: true,
+          reconnectPeriod: 4000,
+        });
+
+        client.on("connect", () => {
+          pill.textContent = "MQTT: Connected";
+          pill.className = "pill ok";
+          client.subscribe([activeTopic, ALERT_TOPIC]);
+          addLog(`Subscribed to <code>${activeTopic}</code>`, "ok");
+        });
+
+        client.on("reconnect", () => {
+          pill.textContent = "MQTT: Reconnecting...";
+          pill.className = "pill warn";
+        });
+        client.on("offline", () => {
+          pill.textContent = "MQTT: Offline";
+          pill.className = "pill fault";
+        });
+        client.on("error", (err) => {
+          addLog(`MQTT error: ${err.message}`, "fault");
+        });
+
+        client.on("message", (topic, payload) => {
+          const raw = payload.toString();
+          if (topic === ALERT_TOPIC) {
+            const kind = raw.startsWith("MEDIUM")
+              ? "warn"
+              : raw.startsWith("OK")
+                ? "ok"
+                : "fault";
+            addLog(`ALERT: ${raw}`, kind);
+            return;
+          }
+
+          try {
+            const data = JSON.parse(raw);
+            lastPacketMs = Date.now();
+            lastPacketLabel = new Date().toLocaleTimeString();
+            refreshLastSeenBadge();
+
+            document.getElementById("deviceInfo").textContent =
+              `Device: ${data.device_id || "ESP32"} · ${data.location || "Kattangal, Kerala"}`;
+
+            const modeBadge = document.getElementById("modeBadge");
+            modeBadge.textContent = data.mode || "--";
+            modeBadge.className = `pill ${data.mode === "NIGHT" ? "ok" : "warn"}`;
+            setMapDayNightMode(data.mode);
+
+            document.getElementById("ldrRaw").textContent =
+              data.ldr_raw ?? "--";
+            document.getElementById("divRatio").textContent =
+              data.div_ratio !== undefined
+                ? Number(data.div_ratio).toFixed(4)
+                : "0.6667";
+            document.getElementById("ldrAdvice").textContent =
+              data.mode === "NIGHT"
+                ? "Night threshold active: poles should be illuminated for safety."
+                : "Day threshold active: poles should stay off to conserve power.";
+
+            updateCorridorUI(
+              data.corridor_state,
+              data.corridor_note,
+              data.mode,
+            );
+            updatePoleUI("p1", pole1Map, data.pole_1, "Pole1 (30A)");
+            updatePoleUI("p2", pole2Map, data.pole_2, "Pole2 (20A)");
+          } catch (e) {
+            addLog(`Non-JSON payload on ${topic}: ${raw}`, "warn");
+          }
+        });
+      }
+
+      document
+        .getElementById("reconnectBtn")
+        .addEventListener("click", connectMqtt);
+      window.addEventListener("load", () => {
+        setTimeout(() => map.invalidateSize(), 120);
+        setTimeout(() => map.invalidateSize(), 500);
+      });
+      connectMqtt();
+    </script>
+  </body>
+</html>
